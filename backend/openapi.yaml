@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Temp Mail API
-  version: 2.1.0
+  version: 3.0.0
   description: |
     Disposable email service API. All routes are relative to `/api`.
 
@@ -20,6 +20,7 @@ tags:
   - name: Service
   - name: Mailboxes
   - name: Messages
+  - name: Inbound
 
 paths:
   /health:
@@ -82,6 +83,7 @@ paths:
           }
         '400': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
 
   /mailboxes/{name}:
     parameters: [{ $ref: '#/components/parameters/Name' }]
@@ -162,7 +164,41 @@ paths:
           }
         '404': { $ref: '#/components/responses/Error' }
 
+  /inbound/email:
+    post:
+      tags: [Inbound]
+      summary: Deliver a raw message over HTTP
+      description: |
+        For relays such as the Cloudflare Email Worker, on hosts without port 25. Returns 404 unless the
+        server has an `INBOUND_SECRET`. Not subject to the per-IP rate limit.
+      security: [{ inboundSecret: [] }]
+      parameters:
+        - name: X-Envelope-To
+          in: header
+          description: Envelope recipients, comma-separated. Required unless `to` is given.
+          schema: { type: string }
+        - { name: to, in: query, description: Alternative to X-Envelope-To, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { message/rfc822: { schema: { type: string, format: binary } } }
+      responses:
+        '202':
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { stored: { type: integer, description: Number of mailboxes it was delivered to } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
 components:
+  securitySchemes:
+    inboundSecret: { type: http, scheme: bearer, description: The server's INBOUND_SECRET }
+
   parameters:
     Name:
       name: name
@@ -213,6 +249,8 @@ components:
             - BAD_REQUEST
             - INVALID_USERNAME
             - RESERVED_USERNAME
+            - UNAUTHORIZED
+            - NO_VALID_RECIPIENTS
             - NOT_FOUND
             - MESSAGE_NOT_FOUND
             - ATTACHMENT_NOT_FOUND

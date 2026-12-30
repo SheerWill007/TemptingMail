@@ -50,7 +50,7 @@ export function createApp() {
   if (origins.length) {
     app.use(
       cors({
-        origin: origins.includes('*') ? true : origins,
+        origin: origins.includes('*') ? '*' : origins,
         methods: ['GET', 'POST', 'DELETE'],
         exposedHeaders: ['X-Request-Id'],
         maxAge: 600,

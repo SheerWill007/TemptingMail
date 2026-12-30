@@ -58,14 +58,17 @@ describe('POST /api/mailboxes', () => {
     expect(res.status).toBe(200);
   });
 
-  it('generates a random name when none is given', async () => {
+  it('generates a random name when none is given, skipping names already in use', async () => {
+    let calls = 0;
     store.ensureMailbox.mockImplementation(async (name: string) => ({
       mailbox: mailbox(`${name}@mail.test`),
-      created: false,
+      created: ++calls > 1,
     }));
     const res = await request(app).post('/api/mailboxes').send({});
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
+    expect(store.ensureMailbox).toHaveBeenCalledTimes(2);
     expect(res.body.username).toMatch(/^[a-z]+-[a-z]+-\d{4}$/);
+    expect(res.body.username).toBe(store.ensureMailbox.mock.calls[1]![0]);
   });
 
   it.each([{ username: '../etc' }, { username: 'a b' }, { username: 42 }])('rejects %j', async (body) => {

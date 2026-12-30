@@ -54,6 +54,7 @@ describe('hasRemoteContent', () => {
     '<img src="https://t.test/p.gif">',
     "<img src='http://t.test/p.gif'>",
     '<img src=//t.test/p.gif>',
+    '<img srcset="https://t.test/p.gif 2x">',
     '<td background="https://t.test/bg.png">',
     '<div style="background:url(https://t.test/bg.png)">',
   ])('detects %s', (html) => expect(hasRemoteContent(html)).toBe(true))

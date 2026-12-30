@@ -55,7 +55,8 @@ export function sanitizeEmailHtml(html: string): string {
   })
 }
 
-const REMOTE_CONTENT_RE = /\b(?:src|background|poster)\s*=\s*["']?\s*(?:https?:)?\/\/|url\(\s*["']?\s*(?:https?:)?\/\//i
+const REMOTE_CONTENT_RE =
+  /\b(?:src|srcset|background|poster)\s*=\s*["']?\s*(?:https?:)?\/\/|url\(\s*["']?\s*(?:https?:)?\/\//i
 
 /** True if the (sanitized) HTML references images or other resources on remote servers. */
 export function hasRemoteContent(html: string) {

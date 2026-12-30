@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { Router, type Request, type RequestHandler } from 'express';
 import { config } from '../config.js';
 import { isReservedLocalPart, isValidLocalPart, normalizeLocalPart, randomLocalPart, toAddress } from '../lib/email.js';
+import { inlineAttachments, rewriteCidLinks } from '../lib/inlineImages.js';
 import { mailboxesCreated } from '../lib/metrics.js';
 import { prisma } from '../lib/prisma.js';
 import {
@@ -37,6 +38,19 @@ function localPartParam(req: Request): string {
   const localPart = normalizeLocalPart(String(req.params.name ?? ''));
   assertUsable(localPart);
   return localPart;
+}
+
+/**
+ * Opens a mailbox under a random name. A name that is already in use belongs to someone else,
+ * so never hand it out: that would show their mail to a stranger.
+ */
+async function createRandomMailbox() {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const localPart = randomLocalPart();
+    const { mailbox, created } = await ensureMailbox(localPart);
+    if (created) return { localPart, mailbox, created };
+  }
+  throw new HttpError(503, 'Could not find a free random address. Please try again.');
 }
 
 function messagePath(localPart: string, id: string) {
@@ -83,10 +97,16 @@ export function createRouter() {
       throw new HttpError(400, 'username must be a string', 'INVALID_USERNAME');
     }
 
-    const localPart = requested ? normalizeLocalPart(requested) : randomLocalPart();
-    assertUsable(localPart);
+    let result;
+    if (requested) {
+      const localPart = normalizeLocalPart(requested);
+      assertUsable(localPart);
+      result = { localPart, ...(await ensureMailbox(localPart)) };
+    } else {
+      result = await createRandomMailbox();
+    }
 
-    const { mailbox, created } = await ensureMailbox(localPart);
+    const { localPart, mailbox, created } = result;
     if (created) mailboxesCreated.inc();
     res.status(created ? 201 : 200).json({
       username: localPart,
@@ -119,24 +139,12 @@ export function createRouter() {
     const parsed = await parseRaw(message.raw);
     const base = messagePath(localPart, message.id);
 
+    const inline = inlineAttachments(parsed);
     // Point cid: references (inline images) at our attachment endpoint.
-    const cidIndex = new Map<string, number>();
-    parsed.attachments.forEach((att, index) => {
-      if (att.contentId) cidIndex.set(att.contentId.replace(/^<|>$/g, '').toLowerCase(), index);
-    });
-    let html = typeof parsed.html === 'string' ? parsed.html : null;
-    if (html && cidIndex.size) {
-      html = html.replace(/cid:([^"'\s)>]+)/gi, (match, cid: string) => {
-        let key = cid;
-        try {
-          key = decodeURIComponent(cid);
-        } catch {
-          // keep the raw value
-        }
-        const index = cidIndex.get(key.toLowerCase());
-        return index === undefined ? match : `${base}/attachments/${index}`;
-      });
-    }
+    const html =
+      typeof parsed.html === 'string'
+        ? rewriteCidLinks(parsed.html, parsed.attachments, (index) => `${base}/attachments/${index}`)
+        : null;
 
     if (!message.isRead) await markRead(message.id);
 
@@ -156,7 +164,7 @@ export function createRouter() {
         filename: att.filename || `attachment-${index + 1}`,
         contentType: att.contentType,
         size: att.size,
-        inline: Boolean(att.related && att.contentId),
+        inline: inline.has(index),
         url: `${base}/attachments/${index}`,
       })),
       rawUrl: `${base}/raw`,

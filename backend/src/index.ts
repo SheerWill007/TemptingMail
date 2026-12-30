@@ -11,12 +11,26 @@ import { startCleanupScheduler } from './services/cleanup.js';
 import { startEventBridge, stopEventBridge } from './services/events.js';
 import { createSmtpServer } from './smtp/server.js';
 
-const httpServer: Server = createApp().listen(config.api.port, config.api.host, () => {
+/** A server that can't bind its port must not keep running as if it were healthy. */
+function exitOnListenError(error: Error, server: string) {
+  logger.fatal({ err: error }, `${server} server could not start`);
+  process.exit(1);
+}
+
+let shuttingDown = false;
+
+const httpServer: Server = createApp().listen(config.api.port, config.api.host, (error?: Error) => {
+  // Express 5 also calls this callback when listening fails (e.g. the port is in use).
+  if (error) return exitOnListenError(error, 'API');
   logger.info({ port: config.api.port, domain: config.mailDomain }, 'API listening');
 });
 
 const smtpServer = config.smtp.enabled ? createSmtpServer() : null;
-smtpServer?.on('error', (error) => logger.error({ err: error }, 'SMTP server error'));
+smtpServer?.on('error', (error) => {
+  // Client connection errors are reported here too; only a failure to listen is fatal.
+  if (!smtpServer.server.listening && !shuttingDown) return exitOnListenError(error, 'SMTP');
+  logger.error({ err: error }, 'SMTP server error');
+});
 smtpServer?.listen(config.smtp.port, config.smtp.host, () => {
   logger.info({ port: config.smtp.port, hostname: config.smtp.hostname }, 'SMTP listening');
 });
@@ -25,7 +39,6 @@ const metricsServer = startMetricsServer();
 startEventBridge();
 const stopCleanup = config.cleanup.enabled ? startCleanupScheduler(config.cleanup.intervalMs) : null;
 
-let shuttingDown = false;
 async function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;

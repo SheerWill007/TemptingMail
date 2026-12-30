@@ -2,8 +2,9 @@ name: Release
 
 # Push a tag like v2.1.0 to publish versioned images to GitHub Container Registry:
 #   ghcr.io/<owner>/<repo>-backend:2.1.0  and  ghcr.io/<owner>/<repo>-frontend:2.1.0
-# The frontend bakes in NEXT_PUBLIC_* values at build time; set them as repository variables
-# (Settings -> Secrets and variables -> Actions -> Variables).
+# The frontend reads NUXT_PUBLIC_SITE_URL, NUXT_PUBLIC_API_BASE and NUXT_PUBLIC_POSTHOG_KEY at build
+# time for its Content-Security-Policy; set them as repository variables (Settings -> Secrets and
+# variables -> Actions -> Variables). Pass every NUXT_PUBLIC_* value to the container at runtime too.
 
 on:
   push:
@@ -46,9 +47,9 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.component }}
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
           build-args: |
-            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL }}
-            NEXT_PUBLIC_MAIL_DOMAIN=${{ vars.NEXT_PUBLIC_MAIL_DOMAIN }}
-            NEXT_PUBLIC_SOURCE_URL=${{ vars.NEXT_PUBLIC_SOURCE_URL || format('{0}/{1}', github.server_url, github.repository) }}
+            NUXT_PUBLIC_SITE_URL=${{ vars.NUXT_PUBLIC_SITE_URL }}
+            NUXT_PUBLIC_API_BASE=${{ vars.NUXT_PUBLIC_API_BASE }}
+            NUXT_PUBLIC_POSTHOG_KEY=${{ vars.NUXT_PUBLIC_POSTHOG_KEY }}
 
   github-release:
     runs-on: ubuntu-latest

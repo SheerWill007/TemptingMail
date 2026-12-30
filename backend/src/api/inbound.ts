@@ -37,7 +37,8 @@ export function createInboundRouter() {
     express.raw({ type: () => true, limit: config.smtp.maxMessageBytes }),
     async (req, res) => {
       const raw: unknown = req.body;
-      if (!Buffer.isBuffer(raw) || raw.length === 0) throw new HttpError(400, 'Request body must be the raw message');
+      if (!Buffer.isBuffer(raw) || raw.byteLength === 0)
+        throw new HttpError(400, 'Request body must be the raw message');
 
       const declared = [req.get('x-envelope-to') ?? '', typeof req.query.to === 'string' ? req.query.to : '']
         .join(',')
@@ -59,10 +60,10 @@ export function createInboundRouter() {
       try {
         const { ids, parsed } = await storeIncomingMessage(raw, recipients);
         smtpMessages.inc({ result: 'stored' });
-        req.log.info({ recipients: recipients.length, bytes: raw.length, ids, via: 'http' }, 'message stored');
+        req.log.info({ recipients: recipients.length, bytes: raw.byteLength, ids, via: 'http' }, 'message stored');
         trackServerEvent('http_email_received', {
           recipients: recipients.length,
-          bytes: raw.length,
+          bytes: raw.byteLength,
           has_html: Boolean(parsed.html),
           attachments: parsed.attachments.length,
         });

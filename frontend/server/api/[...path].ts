@@ -24,12 +24,21 @@ export default defineEventHandler(async (event) => {
   const clientIp = getRequestIP(event, { xForwardedFor: true })
   if (clientIp) headers['x-forwarded-for'] = clientIp
 
+  // Stop the backend request when the browser goes away. Otherwise abandoned live streams (SSE) stay
+  // open forever and use up the visitor's connection limit.
+  const upstream = new AbortController()
+  event.node.res.once('close', () => upstream.abort())
+
   try {
     return await proxyRequest(event, target, {
       headers,
-      fetchOptions: { redirect: 'manual' },
+      fetchOptions: { redirect: 'manual', signal: upstream.signal },
     })
   } catch {
+    if (upstream.signal.aborted || event.node.res.headersSent) {
+      event.node.res.destroy()
+      return
+    }
     setResponseStatus(event, 502)
     return { error: 'The mail service is temporarily unavailable.', code: 'SERVICE_UNAVAILABLE' }
   }

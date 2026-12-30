@@ -22,6 +22,7 @@ onMounted(() => (recent.value = getRecentMailboxes()))
 
 const valid = computed(() => isValidUsername(username.value))
 const domain = computed(() => config.value?.domain ?? '…')
+const preview = computed(() => `${username.value || 'username'}@${domain.value}`)
 
 function onInput(event: Event) {
   const input = event.target as HTMLInputElement
@@ -103,8 +104,7 @@ async function open(kind: 'custom' | 'random') {
         </div>
 
         <p class="text-sm text-white/70 drop-shadow-md">
-          Your email will be: <span class="font-semibold break-all text-white">{{ username || 'username' }}</span
-          >@{{ domain }}
+          Your email will be: <span class="font-semibold break-all text-white">{{ preview }}</span>
         </p>
 
         <div v-if="recent.length" class="flex flex-wrap items-center justify-center gap-2 pt-2 text-sm">

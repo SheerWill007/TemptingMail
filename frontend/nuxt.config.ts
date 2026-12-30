@@ -80,7 +80,6 @@ export default defineNuxtConfig({
         { property: 'og:description', content: description },
         { property: 'og:site_name', content: 'Temp Mail' },
         { property: 'og:type', content: 'website' },
-        { property: 'og:image', content: '/og-image.png' },
         { name: 'twitter:card', content: 'summary_large_image' },
       ],
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],

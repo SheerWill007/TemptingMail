@@ -33,17 +33,21 @@ const address = computed(
 const remaining = computed(() => (inbox.value?.expiresAt ? timeLeft(inbox.value.expiresAt, now.value) : null))
 const messages = computed(() => inbox.value?.messages ?? [])
 
-useReveal(list, () => messages.value.length)
+// Keyed on ids, not the count: when one message replaces another the new row must be revealed too.
+useReveal(list, () => messages.value.map((m) => m.id).join())
 
 async function load() {
   try {
     const data = await api.inbox(username.value)
+    if (unmounted) return
     // Announce messages that arrived since the previous poll.
     if (knownIds) {
       const fresh = data.messages.filter((m) => !knownIds!.has(m.id))
       if (fresh.length === 1) toast.success(`New email from ${parseSender(fresh[0]!.from).name}`)
       else if (fresh.length > 1) toast.success(`${fresh.length} new emails`)
     }
+    // Only names the server accepted belong in the recent list (not reserved ones like "admin").
+    if (!inbox.value) rememberMailbox(username.value)
     knownIds = new Set(data.messages.map((m) => m.id))
     inbox.value = data
     error.value = null
@@ -55,13 +59,26 @@ async function load() {
 
 // Open (create or revive) the mailbox, subscribe to live events, and keep polling as a fallback.
 let source: EventSource | null = null
+let unmounted = false
 let timer: ReturnType<typeof setInterval> | undefined
 let clock: ReturnType<typeof setInterval> | undefined
 const onVisible = () => document.visibilityState === 'visible' && void load()
 
+/**
+ * Server-Sent Events. The browser reconnects by itself after a dropped connection, but gives up for
+ * good on an HTTP error (e.g. a 502 while the API restarts), so the poll timer retries those.
+ */
+function connectLive() {
+  if (typeof EventSource === 'undefined') return
+  source?.close()
+  source = new EventSource(directUrl(`${mailboxPath(username.value)}/events`))
+  source.onopen = () => (live.value = true)
+  source.onerror = () => (live.value = false)
+  source.addEventListener('message', () => void load())
+}
+
 onMounted(() => {
   if (!valid.value) return
-  rememberMailbox(username.value)
 
   api
     .createMailbox(username.value)
@@ -70,13 +87,7 @@ onMounted(() => {
     })
     .finally(() => void load())
 
-  // Server-Sent Events: the browser reconnects automatically after transient failures.
-  if (typeof EventSource !== 'undefined') {
-    source = new EventSource(directUrl(`${mailboxPath(username.value)}/events`))
-    source.onopen = () => (live.value = true)
-    source.onerror = () => (live.value = false)
-    source.addEventListener('message', () => void load())
-  }
+  connectLive()
 
   let ticks = 0
   timer = setInterval(() => {
@@ -84,12 +95,14 @@ onMounted(() => {
     if (document.visibilityState !== 'visible') return
     // While live, poll only occasionally as a safety net.
     if (!live.value || ticks % LIVE_SAFETY_TICKS === 0) void load()
+    if (ticks % LIVE_SAFETY_TICKS === 0 && source?.readyState === EventSource.CLOSED) connectLive()
   }, POLL_INTERVAL_MS)
   document.addEventListener('visibilitychange', onVisible)
   clock = setInterval(() => (now.value = Date.now()), 30_000)
 })
 
 onBeforeUnmount(() => {
+  unmounted = true
   source?.close()
   clearInterval(timer)
   clearInterval(clock)

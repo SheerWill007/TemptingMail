@@ -2,6 +2,10 @@
 import { Toaster } from 'vue-sonner'
 import 'vue-sonner/style.css'
 
+// Social networks only accept absolute image URLs, and the site URL is known at runtime.
+const siteUrl = String(useRuntimeConfig().public.siteUrl).replace(/\/+$/, '')
+useSeoMeta({ ogImage: `${siteUrl}/og-image.png` })
+
 useHead({ titleTemplate: (title) => (title && !title.startsWith('Temp Mail') ? `${title} · Temp Mail` : title || '') })
 </script>
 
